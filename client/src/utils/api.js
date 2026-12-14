@@ -1,56 +1,34 @@
 import axios from 'axios';
+const api = axios.create({ baseURL: '/api', withCredentials: true });
+api.interceptors.response.use(response => response, error => Promise.reject(error));
 
-const api = axios.create({
-    baseURL: '/api',
-    withCredentials: true,
-});
-
-// Add interceptor to handle errors globally if needed
-api.interceptors.response.use(
-    (response) => response,
-    (error) => {
-        return Promise.reject(error);
+export const uploadChunkedFile = async (file, parentId, onProgress = () => {}) => {
+  const CHUNK_SIZE = 10 * 1024 * 1024;
+  let uploadId;
+  try {
+    const { data: session } = await api.post('/files/upload-session', {
+      fileName: file.name, fileSize: file.size, parentId, mimeType: file.type || 'application/octet-stream'
+    });
+    uploadId = session.uploadId;
+    const parts = [];
+    for (let offset = 0, partNumber = 1; offset < file.size; offset += CHUNK_SIZE, partNumber++) {
+      const { data } = await api.post('/files/upload-part-urls', { uploadId, partNumbers: [partNumber] });
+      const chunk = file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size));
+      const response = await fetch(data.urls[0].url, {
+        method: 'PUT', body: chunk, headers: { 'Content-Type': file.type || 'application/octet-stream' }
+      });
+      if (!response.ok) throw new Error('S3 upload failed for part ' + partNumber);
+      const etag = response.headers.get('ETag');
+      if (!etag) throw new Error('S3 did not expose the ETag header. Check the bucket CORS configuration.');
+      parts.push({ partNumber, etag });
+      onProgress(Math.round((Math.min(offset + chunk.size, file.size) * 100) / file.size));
     }
-);
-
-export const uploadChunkedFile = async (file, parentId, onProgress) => {
-    const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
-    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
-
-    try {
-        // 1. Init Session
-        const { data: { uploadId } } = await api.post('/files/upload-session', {
-            fileName: file.name,
-            fileSize: file.size,
-            parentId
-        });
-
-        // 2. Upload Chunks
-        for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-            const start = chunkIndex * CHUNK_SIZE;
-            const end = Math.min(start + CHUNK_SIZE, file.size);
-            const chunk = file.slice(start, end);
-
-            await api.post('/files/upload-chunk', chunk, {
-                headers: {
-                    'x-upload-id': uploadId,
-                    'x-chunk-index': chunkIndex,
-                    'Content-Type': 'application/octet-stream'
-                }
-            });
-
-            const percentCompleted = Math.round(((chunkIndex + 1) * 100) / totalChunks);
-            onProgress(percentCompleted);
-        }
-
-        // 3. Complete Upload
-        const { data: newFile } = await api.post('/files/complete-upload', { uploadId });
-        return newFile;
-
-    } catch (error) {
-        console.error('Upload failed', error);
-        throw error;
-    }
-}
-
+    const { data: newFile } = await api.post('/files/complete-upload', { uploadId, parts });
+    return newFile;
+  } catch (error) {
+    if (uploadId) await api.delete('/files/upload-session/' + uploadId).catch(() => {});
+    console.error('Upload failed', error);
+    throw error;
+  }
+};
 export default api;
