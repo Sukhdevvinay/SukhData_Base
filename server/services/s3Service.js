@@ -1,13 +1,14 @@
 const {
   S3Client, CreateMultipartUploadCommand, UploadPartCommand,
   CompleteMultipartUploadCommand, AbortMultipartUploadCommand,
-  GetObjectCommand, DeleteObjectCommand, PutObjectCommand
+  GetObjectCommand, DeleteObjectCommand, PutObjectCommand, HeadObjectCommand
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const bucket = process.env.AWS_S3_BUCKET;
 const client = new S3Client({
   region: process.env.AWS_REGION || 'ap-south-1',
+  requestChecksumCalculation: 'WHEN_REQUIRED',
   ...(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY ? {
     credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY }
   } : {})
@@ -51,8 +52,12 @@ const deleteObject = async key => {
   if (!bucket || !key) return;
   return client.send(new (require('@aws-sdk/client-s3').DeleteObjectCommand)({ Bucket: bucket, Key: key }));
 };
+const headObject = async key => {
+  requireBucket();
+  return client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+};
 const uploadLegacyFile = async ({ key, body, contentType }) => {
   requireBucket();
   return client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType || 'application/octet-stream', ServerSideEncryption: 'AES256' }));
 };
-module.exports = { createMultipart, signPart, completeMultipart, abortMultipart, signedDownload, deleteObject, uploadLegacyFile };
+module.exports = { createMultipart, signPart, completeMultipart, abortMultipart, signedDownload, deleteObject, uploadLegacyFile, headObject };
