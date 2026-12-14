@@ -19,7 +19,7 @@ const initUploadSession = async (req, res) => {
     const key = 'users/' + req.user._id + '/files/' + uuidv4();
     const totalChunks = Math.ceil(Number(fileSize) / CHUNK_SIZE);
     const s3UploadId = await createMultipart({ key, contentType: mimeType || 'application/octet-stream', metadata: { ownerid: String(req.user._id) } });
-    const session = await UploadSession.create({ userId: req.user._id, fileName: path.basename(fileName), fileSize: Number(fileSize), mimeType: mimeType || 'application/octet-stream', parentId: parentId || null, uploadId, totalChunks, s3UploadId, storageKey: key });
+    const session = await UploadSession.create({ userId: req.user._id, fileName: String(fileName).split(/[\\/]/).pop(), fileSize: Number(fileSize), mimeType: mimeType || 'application/octet-stream', parentId: parentId || null, uploadId, totalChunks, s3UploadId, storageKey: key });
     res.status(201).json({ sessionId: session._id, uploadId, chunkSize: CHUNK_SIZE, totalChunks });
   } catch (error) {
     console.error('Upload initialization failed:', error);
