@@ -22,9 +22,9 @@ const createFolder = async (req, res) => {
 const getFolderContents = async (req, res) => {
   const folderId = req.params.id || null;
   const userId = String(req.user._id);
-  const cacheKey = 'drive:folders:' + userId + ':' + (folderId || 'root');
+  const cacheKey = 'drive:folders:' + userId + ':root';
   try {
-    const cached = await cache.get(cacheKey);
+    const cached = folderId ? null : await cache.get(cacheKey);
     if (cached) return res.json(cached);
     const ownedQuery = { ownerId: req.user._id, parentId: folderId, isDeleted: false };
     const sharedPermissions = await Permission.find({ userId: req.user._id, isPublic: false });
@@ -57,7 +57,7 @@ const getFolderContents = async (req, res) => {
       if (current) breadcrumbs.push({ _id: current._id, name: current.name });
     }
     const response = { folders, files, breadcrumbs };
-    await cache.set(cacheKey, response, 30);
+    if (!folderId) await cache.set(cacheKey, response, 30);
     res.json(response);
   } catch (error) { console.error(error); res.status(500).json({ message: 'Server error' }); }
 };
