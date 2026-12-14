@@ -1,9 +1,10 @@
 const {
   S3Client, CreateMultipartUploadCommand, UploadPartCommand,
   CompleteMultipartUploadCommand, AbortMultipartUploadCommand,
-  GetObjectCommand, DeleteObjectCommand, PutObjectCommand, HeadObjectCommand
+  GetObjectCommand, DeleteObjectCommand, HeadObjectCommand
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const { Upload } = require('@aws-sdk/lib-storage');
 
 const bucket = process.env.AWS_S3_BUCKET;
 const client = new S3Client({
@@ -58,6 +59,6 @@ const headObject = async key => {
 };
 const uploadLegacyFile = async ({ key, body, contentType }) => {
   requireBucket();
-  return client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType || 'application/octet-stream', ServerSideEncryption: 'AES256' }));
+  return new Upload({ client, params: { Bucket: bucket, Key: key, Body: body, ContentType: contentType || 'application/octet-stream', ServerSideEncryption: 'AES256' }, queueSize: 4, partSize: 10 * 1024 * 1024, leavePartsOnError: false }).done();
 };
 module.exports = { createMultipart, signPart, completeMultipart, abortMultipart, signedDownload, deleteObject, uploadLegacyFile, headObject };
