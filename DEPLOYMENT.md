@@ -28,7 +28,7 @@ Configure bucket CORS for the exact browser origin(s) you use. Example for local
 ]
 ```
 
-The backend needs an IAM identity with only the required bucket permissions: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on this bucket/prefix. Attach the role to EC2 in production. For local testing use an AWS profile or environment credentials; never commit keys.
+Add an S3 lifecycle rule to abort incomplete multipart uploads after 7 days. The backend needs an IAM identity with only the required bucket permissions: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on this bucket/prefix. Attach the role to EC2 in production. For local testing use an AWS profile or environment credentials; never commit keys.
 
 Required backend variables: `AWS_REGION`, `AWS_S3_BUCKET`. The code uses the AWS default credential chain, including EC2 instance roles.
 
@@ -48,7 +48,7 @@ Redis runs as a private Compose service. The app uses cache-aside for folder lis
 
 ## Existing local files
 
-Existing records default to `storageProvider: "local"` and remain downloadable from the local filesystem. New uploads use S3. Do not delete the old uploads directory or terminate the old host until existing local files have been migrated and verified. A migration should copy each file to S3, verify object size/checksum, update its MongoDB record to the S3 key/provider, and only then remove the local copy.
+Existing records default to `storageProvider: "local"` and remain downloadable from the local filesystem. New uploads use S3. Do not delete the old uploads directory or terminate the old host until existing local files have been migrated and verified. Use the included migration utility from the server directory. First run `npm run migrateLocalFilesToS3` for a dry run, then `npm run migrateLocalFilesToS3 -- --apply` after reviewing the output. It uploads each local file, checks the remote object size, and updates the MongoDB record only after verification. It deliberately retains local copies; remove them only after separately backing up and verifying the migration.
 
 ## Notes
 
