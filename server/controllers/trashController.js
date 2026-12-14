@@ -21,7 +21,10 @@ const restoreItem = async (req, res) => {
     item.isDeleted = false; item.deletedAt = null; await item.save();
     if (type === 'folder') {
       const regex = new RegExp(',' + id + ',');
-      await Folder.updateMany({ ownerId: req.user._id, path: regex }, { isDeleted: false, deletedAt: null });
+      const descendants = await Folder.find({ ownerId: req.user._id, path: regex }).select('_id');
+      const folderIds = [item._id, ...descendants.map(folder => folder._id)];
+      await Folder.updateMany({ ownerId: req.user._id, _id: { $in: folderIds } }, { isDeleted: false, deletedAt: null });
+      await File.updateMany({ ownerId: req.user._id, parentId: { $in: folderIds } }, { isDeleted: false, deletedAt: null });
     }
     await cache.invalidateUser(req.user._id);
     res.json({ message: 'Item restored' });
