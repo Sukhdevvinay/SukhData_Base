@@ -79,8 +79,10 @@ const deleteFolder = async (req, res) => {
     if (!folder) return res.status(404).json({ message: 'Folder not found' });
     const now = new Date();
     const childrenPathRegex = new RegExp(',' + folder._id + ',');
-    await Folder.updateMany({ ownerId: req.user._id, $or: [{ path: childrenPathRegex }, { parentId: folder._id }] }, { isDeleted: true, deletedAt: now });
-    await File.updateMany({ ownerId: req.user._id, parentId: folder._id }, { isDeleted: true, deletedAt: now });
+    const descendants = await Folder.find({ ownerId: req.user._id, path: childrenPathRegex }).select('_id');
+    const folderIds = [folder._id, ...descendants.map(item => item._id)];
+    await Folder.updateMany({ ownerId: req.user._id, _id: { $in: folderIds } }, { isDeleted: true, deletedAt: now });
+    await File.updateMany({ ownerId: req.user._id, parentId: { $in: folderIds } }, { isDeleted: true, deletedAt: now });
     folder.isDeleted = true; folder.deletedAt = now; await folder.save();
     await cache.invalidateUser(req.user._id);
     res.json({ message: 'Folder moved to trash' });
