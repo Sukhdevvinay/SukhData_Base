@@ -5,7 +5,7 @@ const enabled = process.env.REDIS_ENABLED !== 'false';
 const getClient = async () => {
   if (!enabled || !process.env.REDIS_URL) return null;
   if (!client) {
-    client = createClient({ url: process.env.REDIS_URL, socket: { reconnectStrategy: retries => Math.min(retries * 250, 3000) } });
+    client = createClient({ url: process.env.REDIS_URL, socket: { reconnectStrategy: retries => retries >= 3 ? new Error('Redis connection retry limit reached') : Math.min(retries * 250, 1000) } });
     client.on('error', error => console.error('Redis error:', error.message));
   }
   if (!client.isOpen) {
