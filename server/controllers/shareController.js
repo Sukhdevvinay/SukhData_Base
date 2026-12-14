@@ -5,6 +5,7 @@ const File = require('../models/File');
 const crypto = require('crypto');
 const fs = require('fs');
 const { signedDownload } = require('../services/s3Service');
+const cache = require('../services/cacheService');
 
 const shareResource = async (req, res) => {
   const { resourceId, resourceType, email, role, isPublic } = req.body;
@@ -22,6 +23,8 @@ const shareResource = async (req, res) => {
       permissionData.userId = recipient._id;
     } else return res.status(400).json({ message: 'Provide an email or set isPublic to true' });
     const permission = await Permission.create(permissionData);
+    await cache.invalidateUser(resource.ownerId);
+    if (permission.userId) await cache.invalidateUser(permission.userId);
     res.status(201).json(permission);
   } catch (error) { console.error(error); res.status(500).json({ message: 'Unable to share resource' }); }
 };
