@@ -6,6 +6,7 @@ const { v4: uuidv4 } = require('uuid');
 const path = require('path');
 const fs = require('fs');
 const { createMultipart, signPart, completeMultipart, abortMultipart, signedDownload } = require('../services/s3Service');
+const Folder = require('../models/Folder');
 const cache = require('../services/cacheService');
 
 const CHUNK_SIZE = 10 * 1024 * 1024;
@@ -15,6 +16,10 @@ const initUploadSession = async (req, res) => {
     if (!fileName || !Number.isSafeInteger(Number(fileSize)) || Number(fileSize) <= 0) return res.status(400).json({ message: 'Valid fileName and fileSize are required' });
     if (Number(fileSize) > 5 * 1024 * 1024 * 1024) return res.status(400).json({ message: 'Maximum file size is 5 GB' });
     if (req.user.storageUsed + Number(fileSize) > req.user.storageLimit) return res.status(400).json({ message: 'Storage quota exceeded' });
+    if (parentId) {
+      const parent = await Folder.findOne({ _id: parentId, ownerId: req.user._id, isDeleted: false });
+      if (!parent) return res.status(404).json({ message: 'Parent folder not found' });
+    }
     const uploadId = uuidv4();
     const key = 'users/' + req.user._id + '/files/' + uuidv4();
     const totalChunks = Math.ceil(Number(fileSize) / CHUNK_SIZE);
@@ -29,7 +34,7 @@ const initUploadSession = async (req, res) => {
 const getPartUrls = async (req, res) => {
   try {
     const { uploadId, partNumbers } = req.body;
-    const session = await UploadSession.findOne({ uploadId, userId: req.user._id });
+    const session = await UploadSession.findOne({ uploadId, userId: req.user._id, expiresAt: { $gt: new Date() } });
     if (!session || !session.s3UploadId) return res.status(404).json({ message: 'Upload session not found' });
     if (!Array.isArray(partNumbers) || partNumbers.length < 1 || partNumbers.length > 1000 || partNumbers.some(n => !Number.isInteger(n) || n < 1 || n > session.totalChunks)) return res.status(400).json({ message: 'Invalid part numbers' });
     const urls = await Promise.all(partNumbers.map(async partNumber => ({ partNumber, url: await signPart({ key: session.storageKey, uploadId: session.s3UploadId, partNumber }) })));
